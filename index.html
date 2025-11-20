@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌴 Dasbor Analisis Kelapa Sawit</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    
+    <style>
+        /* Gaya Kustom Bertema Kelapa Sawit */
+        :root {
+            --palm-green-dark: #004d40; /* Hijau Tua, representasi pohon */
+            --palm-green-light: #4caf50; /* Hijau Muda, representasi daun */
+            --palm-accent: #ffb300; /* Kuning/Jingga, representasi buah */
+            --bg-light: #e8f5e9; /* Latar belakang sangat muda */
+        }
+
+        body {
+            background-color: var(--bg-light);
+            color: var(--palm-green-dark);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .navbar {
+            background-color: var(--palm-green-dark);
+        }
+
+        .card-header, .btn-primary {
+            background-color: var(--palm-green-light);
+            border-color: var(--palm-green-light);
+            color: white;
+        }
+        
+        .card-header {
+            font-weight: bold;
+            border-bottom: 3px solid var(--palm-accent);
+        }
+
+        .card {
+            border-left: 5px solid var(--palm-green-light);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        .dataTables_wrapper .dataTables_filter input, .dataTables_wrapper .dataTables_length select {
+            border: 1px solid var(--palm-green-light);
+        }
+
+        .dataTables_wrapper .pagination .page-item.active .page-link {
+            background-color: var(--palm-green-light) !important;
+            border-color: var(--palm-green-light) !important;
+        }
+
+        .palm-icon::before {
+            content: "🌴 "; /* Ikon Pohon Palem */
+        }
+
+        .stat-box {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border-bottom: 5px solid var(--palm-accent);
+        }
+        .stat-box h3 {
+            color: var(--palm-green-dark);
+            font-size: 2.5rem;
+            margin-bottom: 5px;
+        }
+        .stat-box p {
+            color: #666;
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-expand-lg">
+        <div class="container-fluid">
+            <a class="navbar-brand text-white" href="#"><span class="palm-icon"></span> Dasbor Kelapa Sawit</a>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+
+        <div class="row">
+            <div class="col-md-3">
+                <div class="card">
+                    <div class="card-body">
+                        <label for="filterBulan">Filter Bulan/Tahun:</label>
+                        <select id="filterBulan" class="form-select"></select>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-9">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="stat-box">
+                            <h3 id="statProduksi">0</h3>
+                            <p>Produksi Total (Ton)</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-box">
+                            <h3 id="statPendapatan">$0</h3>
+                            <p>Total Pendapatan (USD)</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-box">
+                            <h3 id="statRataRendemen">0</h3>
+                            <p>Rata-rata Rendemen (ton/ha)</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stat-box">
+                            <h3 id="statTotalArea">0</h3>
+                            <p>Total Area (Ha)</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        📈 Tren Produksi dan Harga Jual
+                    </div>
+                    <div class="card-body">
+                        <canvas id="grafikGaris"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        📊 Produksi Total per Blok
+                    </div>
+                    <div class="card-body">
+                        <canvas id="grafikBatang"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        🥧 Distribusi Biaya Total (Persentase)
+                    </div>
+                    <div class="card-body">
+                        <canvas id="diagramLingkaran"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        📋 Detail Data Lahan dan Produksi
+                        <button class="btn btn-sm btn-light float-end" id="downloadData">Unduh Data (CSV)</button>
+                    </div>
+                    <div class="card-body">
+                        <table id="tabelData" class="table table-striped table-hover" style="width:100%">
+                            <thead>
+                                <tr>
+                                    <th>Blok</th>
+                                    <th>Lote</th>
+                                    <th>Tanggal</th>
+                                    <th>Rendemen (ton/ha)</th>
+                                    <th>Produksi (ton)</th>
+                                    <th>Total Biaya (USD)</th>
+                                    <th>Pendapatan (USD)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+    <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+    
+    <script>
+        // Variabel Global
+        let rawData = [];
+        let dataTabel;
+        const FILENAME = "Datos_Palma_Lotes_Bloques (1)(Datos).csv";
+        const CHART_COLORS = [
+            '#004d40', // palm-green-dark
+            '#4caf50', // palm-green-light
+            '#ffb300', // palm-accent
+            '#8bc34a', 
+            '#cddc39',
+            '#795548'
+        ];
+        
+        // Inisialisasi Chart.js
+        let lineChart, barChart, pieChart;
+
+        // Fungsi Utama untuk Memuat dan Memproses Data
+        async function loadData() {
+            try {
+                // Asumsi file CSV berada di path yang sama atau dapat diakses
+                const response = await fetch(FILENAME);
+                const csvText = await response.text();
+                
+                Papa.parse(csvText, {
+                    header: true,
+                    skipEmptyLines: true,
+                    dynamicTyping: true, // Mencoba mengkonversi string menjadi tipe data yang sesuai
+                    complete: function(results) {
+                        rawData = results.data.map(row => ({
+                            Bloque: row['Bloque'],
+                            Lote: row['Lote'],
+                            Area: parseFloat(row['Área (ha)']),
+                            Fecha: row['Fecha'],
+                            Rendimiento: parseFloat(row['Rendimiento (ton/ha)']),
+                            Produksi: parseFloat(row['Producción (ton)']),
+                            CostoDirectoTotal: parseFloat(row['Total directo (USD)']),
+                            CostoTidakLangsungTotal: parseFloat(row['Total indirecto (USD)']),
+                            CostoPanenTotal: parseFloat(row['Total cosecha (USD)']),
+                            CostoTotal: parseFloat(row['Costo total (USD)']),
+                            HargaJual: parseFloat(row['Precio venta (USD/ton)']),
+                            Ingresos: parseFloat(row['Ingresos (USD)'])
+                        }));
+                        
+                        // Isi filter dan inisialisasi dasbor
+                        populateFilter();
+                        // Tampilkan semua data saat pertama kali dimuat
+                        updateDashboard();
+                    }
+                });
+            } catch (error) {
+                console.error("Gagal memuat atau mengurai data CSV:", error);
+                alert("Kesalahan: Tidak dapat memuat data. Pastikan file '" + FILENAME + "' tersedia.");
+            }
+        }
+
+        // Mengisi Opsi Filter Bulan/Tahun
+        function populateFilter() {
+            const filter = document.getElementById('filterBulan');
+            let dates = rawData.map(d => {
+                const date = new Date(d.Fecha);
+                return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+            });
+            
+            // Hapus duplikasi dan urutkan
+            let uniqueDates = [...new Set(dates)].sort();
+            
+            // Tambahkan opsi "Semua Data"
+            let allOption = document.createElement('option');
+            allOption.value = 'all';
+            allOption.textContent = 'Semua Data';
+            filter.appendChild(allOption);
+
+            uniqueDates.forEach(dateStr => {
+                let option = document.createElement('option');
+                option.value = dateStr;
+                option.textContent = dateStr; // Format YYYY-MM
+                filter.appendChild(option);
+            });
+
+            // Tambahkan event listener
+            filter.addEventListener('change', () => {
+                updateDashboard(filter.value);
+            });
+        }
+
+        // Fungsi Utama untuk Memperbarui Dasbor
+        function updateDashboard(filterValue = 'all') {
+            const filteredData = filterValue === 'all'
+                ? rawData
+                : rawData.filter(d => {
+                    const date = new Date(d.Fecha);
+                    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') === filterValue;
+                });
+
+            // 1. Perbarui Statistik Ringkasan
+            updateStats(filteredData);
+            
+            // 2. Perbarui Grafik
+            updateLineChart(filteredData);
+            updateBarChart(filteredData);
+            updatePieChart(filteredData);
+            
+            // 3. Perbarui Tabel
+            updateDataTable(filteredData);
+        }
+
+        // Memperbarui Statistik Ringkasan
+        function updateStats(data) {
+            const totalProduksi = data.reduce((sum, d) => sum + d.Produksi, 0);
+            const totalPendapatan = data.reduce((sum, d) => sum + d.Ingresos, 0);
+            const rataRendemen = data.length > 0 ? data.reduce((sum, d) => sum + d.Rendimiento, 0) / data.length : 0;
+            // Total Area unik per Blok/Lote (perlu deduplikasi)
+            const uniqueLots = new Set();
+            let totalArea = 0;
+            data.forEach(d => {
+                const key = `${d.Bloque}-${d.Lote}`;
+                if (!uniqueLots.has(key)) {
+                    uniqueLots.add(key);
+                    // Ambil area dari baris pertama yang ditemukan untuk Lote tersebut
+                    totalArea += d.Area; 
+                }
+            });
+
+
+            document.getElementById('statProduksi').textContent = totalProduksi.toFixed(2);
+            document.getElementById('statPendapatan').textContent = '$' + totalPendapatan.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            document.getElementById('statRataRendemen').textContent = rataRendemen.toFixed(3);
+            document.getElementById('statTotalArea').textContent = totalArea.toFixed(2) + ' ha';
+        }
+
+        // Memperbarui Grafik Garis (Tren Produksi vs. Harga)
+        function updateLineChart(data) {
+            // Agregasi data bulanan
+            const monthlyData = data.reduce((acc, d) => {
+                const dateKey = new Date(d.Fecha).toLocaleDateString('en-CA', { year: 'numeric', month: 'short' }); // Contoh: Jan 2023
+                if (!acc[dateKey]) {
+                    acc[dateKey] = { Produksi: 0, HargaJual: 0, Count: 0 };
+                }
+                acc[dateKey].Produksi += d.Produksi;
+                acc[dateKey].HargaJual += d.HargaJual;
+                acc[dateKey].Count++;
+                return acc;
+            }, {});
+
+            // Urutkan berdasarkan tanggal
+            const sortedKeys = Object.keys(monthlyData).sort((a, b) => new Date(a) - new Date(b));
+            
+            const labels = sortedKeys;
+            const produksiData = sortedKeys.map(key => monthlyData[key].Produksi);
+            const hargaJualData = sortedKeys.map(key => monthlyData[key].HargaJual / monthlyData[key].Count); // Rata-rata harga
+
+            if (lineChart) {
+                lineChart.destroy();
+            }
+
+            const ctx = document.getElementById('grafikGaris').getContext('2d');
+            lineChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Produksi Total (Ton)',
+                            data: produksiData,
+                            borderColor: varP('palm-green-light'),
+                            backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                            yAxisID: 'y1',
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Rata-rata Harga Jual (USD/ton)',
+                            data: hargaJualData,
+                            borderColor: varP('palm-accent'),
+                            backgroundColor: 'rgba(255, 179, 0, 0.2)',
+                            yAxisID: 'y2',
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: { display: true, text: 'Produksi (Ton)' }
+                        },
+                        y2: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: { drawOnChartArea: false },
+                            title: { display: true, text: 'Harga Jual (USD/ton)' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Memperbarui Grafik Batang (Produksi per Blok)
+        function updateBarChart(data) {
+            // Agregasi produksi per Blok
+            const blockProduction = data.reduce((acc, d) => {
+                acc[d.Bloque] = (acc[d.Bloque] || 0) + d.Produksi;
+                return acc;
+            }, {});
+
+            const labels = Object.keys(blockProduction);
+            const productionValues = Object.values(blockProduction);
+
+            if (barChart) {
+                barChart.destroy();
+            }
+
+            const ctx = document.getElementById('grafikBatang').getContext('2d');
+            barChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Produksi (Ton)',
+                        data: productionValues,
+                        backgroundColor: CHART_COLORS[0], // Hijau Tua
+                        borderColor: CHART_COLORS[0],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Produksi Total (Ton)' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Memperbarui Diagram Lingkaran (Distribusi Biaya)
+        function updatePieChart(data) {
+            const totalCostoDirecto = data.reduce((sum, d) => sum + d.CostoDirectoTotal, 0);
+            const totalCostoTidakLangsung = data.reduce((sum, d) => sum + d.CostoTidakLangsungTotal, 0);
+            const totalCostoPanen = data.reduce((sum, d) => sum + d.CostoPanenTotal, 0);
+
+            const totalSemuaBiaya = totalCostoDirecto + totalCostoTidakLangsung + totalCostoPanen;
+            
+            // Hindari pembagian dengan nol
+            const dataPie = totalSemuaBiaya > 0 ? [totalCostoDirecto, totalCostoTidakLangsung, totalCostoPanen] : [1, 1, 1];
+
+            if (pieChart) {
+                pieChart.destroy();
+            }
+
+            const ctx = document.getElementById('diagramLingkaran').getContext('2d');
+            pieChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Biaya Langsung Total', 'Biaya Tidak Langsung Total', 'Biaya Panen Total'],
+                    datasets: [{
+                        data: dataPie,
+                        backgroundColor: [
+                            CHART_COLORS[0], // Biaya Langsung
+                            CHART_COLORS[1], // Biaya Tidak Langsung
+                            CHART_COLORS[2]  // Biaya Panen
+                        ],
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        const value = context.parsed;
+                                        const percentage = ((value / total) * 100).toFixed(2);
+                                        label += '$' + value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + ' (' + percentage + '%)';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Memperbarui Tabel Data
+        function updateDataTable(data) {
+            const tableData = data.map(d => [
+                d.Bloque,
+                d.Lote,
+                new Date(d.Fecha).toLocaleDateString('en-GB'),
+                d.Rendimiento.toFixed(3),
+                d.Produksi.toFixed(2),
+                d.CostoTotal.toFixed(2),
+                d.Ingresos.toFixed(2)
+            ]);
+
+            // Hancurkan tabel DataTables yang sudah ada untuk inisialisasi ulang
+            if (dataTabel) {
+                dataTabel.destroy();
+                $('#tabelData').find('tbody').empty(); // Hapus baris lama
+            }
+
+            // Inisialisasi ulang DataTables
+            dataTabel = $('#tabelData').DataTable({
+                data: tableData,
+                columns: [
+                    { title: "Blok" },
+                    { title: "Lote" },
+                    { title: "Tanggal" },
+                    { title: "Rendemen (ton/ha)" },
+                    { title: "Produksi (ton)" },
+                    { title: "Total Biaya (USD)" },
+                    { title: "Pendapatan (USD)" }
+                ],
+                responsive: true,
+                pageLength: 5, // Default 5 baris
+                order: [[2, 'desc']] // Urutkan berdasarkan Tanggal (kolom ke-2)
+            });
+        }
+        
+        // Fungsi Unduh Data
+        document.getElementById('downloadData').addEventListener('click', () => {
+            const csv = Papa.unparse(rawData);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            if (link.download !== undefined) { 
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", "Data_Palma_Export.csv");
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        });
+        
+        // Fungsi pembantu untuk mengambil nilai CSS custom property
+        function varP(name) {
+            return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+        }
+
+        // Jalankan Inisialisasi
+        $(document).ready(function() {
+            loadData();
+        });
+
+    </script>
+</body>
+</html>
